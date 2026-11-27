@@ -58,6 +58,12 @@ window.mountCanvasEditor = function (options) {
     for (const button of document.querySelectorAll('[data-align]')) button.disabled = selected.size < 2;
     $('#canvas-undo').disabled = !history().undo.length;
     $('#canvas-redo').disabled = !history().redo.length;
+    const restoreBtn = $('#restore-lines');
+    if (restoreBtn) {
+      const hiddenCount = current.models.filter(model => savedRoutes()[model.key]?.hidden).length;
+      restoreBtn.disabled = !hiddenCount;
+      restoreBtn.textContent = hiddenCount ? `Показать удалённые линии (${hiddenCount})` : 'Удалённых линий нет';
+    }
   }
   function snapshot() {
     const current = scene();
@@ -79,6 +85,8 @@ window.mountCanvasEditor = function (options) {
     updateSelection();
   }
   function restore(state) {
+    const activeKey = options.route()?.model.key;
+    const activePoint = options.selectedPoint();
     const positions = {};
     for (const n of options.chart().nodes) {
       const entry = state.positions[n.id];
@@ -90,6 +98,17 @@ window.mountCanvasEditor = function (options) {
     options.data().routes[options.chart().id] = clone(state.routes);
     for (const model of scene().models) model.update(state.routes[model.key] || null);
     options.clearRoute();
+    if (activeKey && !state.routes[activeKey]?.hidden) {
+      const model = scene().models.find(item => item.key === activeKey);
+      if (model?.hit) {
+        options.selectRoute(model.hit);
+        const points = model.pointsFor(state.routes[activeKey] || null);
+        if (activePoint !== null && activePoint < points.length) {
+          options.setSelectedPoint(activePoint);
+          drawHandles();
+        }
+      }
+    }
     guides();
     updateSelection();
   }
@@ -431,7 +450,14 @@ window.mountCanvasEditor = function (options) {
   listen(doc.defaultView,'blur',()=>{space=false;doc.body.classList.remove('canvas-hand');pan=null;});
   listen($('#canvas-undo'),'click',()=>undo());listen($('#canvas-redo'),'click',()=>undo(true));
   listen($('#delete-line'),'click',()=>{options.setSelectedPoint(null);deleteSelection();});
-  listen($('#restore-lines'),'click',()=>{begin();for(const model of scene().models){const override=savedRoutes()[model.key];if(override?.hidden){delete override.hidden;model.update(override);}}options.changed();commit();});
+  listen($('#restore-lines'),'click',()=>{
+    const hidden=scene().models.filter(model=>savedRoutes()[model.key]?.hidden);
+    if(!hidden.length)return;
+    begin();
+    for(const model of hidden){const override=savedRoutes()[model.key];delete override.hidden;model.update(override);}
+    options.changed();commit();
+    options.status?.(`Восстановлено линий: ${hidden.length}`);
+  });
   for(const button of document.querySelectorAll('[data-align]'))listen(button,'click',()=>{
     if(selected.size<2)return;
     const initial=movement(),axis=['left','center','right'].includes(button.dataset.align)?0:1;

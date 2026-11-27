@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Семейное древо</title>
+<meta name="description" content="Семейная родословная: интерактивное древо, фотографии, даты и источники.">
+<meta name="theme-color" content="#f5f6f8">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Семейное древо">
+<meta property="og:description" content="Семейная родословная: интерактивное древо, фотографии, даты и источники.">
+<link rel="icon" href="assets/icons/favicon.svg" type="image/svg+xml">
 <script src="assets/ui/theme.js"></script>
 <style>
 :root{--ink:#243631;--muted:#64766f;--green:#305c4e;--paper:#f5f7f3;--line:#cbd6ce;--red:#a83e3e;--redbg:#fff4f1;--blue:#426a85}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}a{color:#315e50}button{font:inherit}h1{font:400 clamp(38px,5vw,64px)/1.05 Georgia,serif;margin:0;letter-spacing:-.03em}nav a{background:#e5ece5;color:#335648;text-decoration:none;border-radius:100px;padding:8px 14px;font-size:13px}nav a:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid #d69b3c;outline-offset:3px}.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#4a5c54}.legend span{display:inline-flex;align-items:center;gap:6px}.swatch{width:20px;border-top:2px solid #6b8979}.swatch.red{border-top:2px dashed var(--red)}.swatch.blue{border-top:2px dashed #1499f7}.canvas{position:relative;transform-origin:top left;background-image:radial-gradient(#cbd8ce 0.7px,transparent .8px);background-size:24px 24px}.canvas svg{position:absolute;top:0;left:0;overflow:visible;pointer-events:none}.node{position:absolute;text-align:left;width:174px;min-height:82px;padding:10px 11px;border:1px solid #c9d7cd;border-radius:9px;color:var(--ink);background:#fff;box-shadow:0 3px 10px #2b493810;cursor:pointer}.node strong{font:600 14px/1.25 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;display:block}.node small{font-size:11px;line-height:1.3;color:#677970;display:block;margin-top:5px}.node .flag{display:block;font-size:10px;font-weight:700;color:#85622b;margin-top:4px}.node.uncertain{border-color:#c87070;background:var(--redbg)}.node.uncertain .flag{color:var(--red)}.node.document{background:#f3f8f3;border-color:#99b8a2}.node.adopt{border-color:#8eacbf;background:#f5f9fc}.node.group{border-style:dashed}.node.current{background:#254d3e;color:white;border-color:#254d3e}.node.current small{color:#d5e8dc}.node.current .flag{color:#cce7d4}.controls{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-top:9px}.controls button{background:white;border:1px solid #d4dfd6;border-radius:7px;color:#31594a;padding:5px 11px;cursor:pointer}.controls output{min-width:43px;text-align:center;font-size:12px;color:var(--muted)}.warning{color:#913f3f}dialog{border:0;border-radius:14px;padding:0;max-width:520px;width:calc(100% - 32px);box-shadow:0 18px 80px #10231b50;color:var(--ink)}dialog::backdrop{background:#13271dc0}.dialog-inner{padding:24px}dialog h3{font:400 28px/1.15 Georgia,serif;margin:0 36px 8px 0}dialog p{color:#52645b}.close{float:right;background:#eff3ee;border:0;border-radius:50%;width:32px;height:32px;cursor:pointer}dialog .state{font-size:12px;font-weight:700;color:var(--red)}dialog .state.family{color:#756329}.doc-links{display:flex;gap:12px;flex-wrap:wrap;font-size:13px}noscript{display:block;padding:20px;background:#fff4f1;color:#913f3f}
@@ -124,7 +130,7 @@ nav a:hover{background:#e1e1e1;color:#171717}
 .canvas-hint,.selection-panel{display:none}
 
 /* Stronger text and relationship colours for viewing from farther away. */
-body.high-contrast{--ink:#111;--muted:#333;--paper:#fff;--line:#aaa}
+body.high-contrast{--ink:#111;--paper:#fff;--line:#aaa}
 .high-contrast .legend,.high-contrast .sources{color:#303030}
 .high-contrast nav a{background:#e3e3e3;color:#111}
 .high-contrast #person-details,.high-contrast .chart-shell,.high-contrast .floating-controls,.high-contrast .timeline-toggle{border-color:#777}
@@ -187,7 +193,7 @@ main{display:flex;flex-direction:column;flex:1;min-height:0;gap:24px;padding:24p
  grid-column:2;grid-row:1;min-height:0;margin-left:8px;width:calc(100% - 8px)
 }
 @media(max-width:760px){
- .chart-shell.details-open{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,min(42%,360px))}
+ .chart-shell.details-open{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) minmax(0,min(52%,440px))}
  .chart-shell.details-open .workspace{grid-column:1;margin:0;width:100%;height:calc(100% - 6px)}
  #person-details{grid-row:2;margin:0 6px 6px}
  #person-details .dialog-inner{padding:14px}
@@ -744,7 +750,8 @@ function render(c){
  const fitWidth=control('Подогнать по ширине','По ширине',()=>fit(false));
  fitWidth.className='zoom-fit-width';
  control('Показать всю схему','Вся схема',()=>fit(true));
- const resetZoom=control('Масштаб 100 процентов','',()=>{fitMode=null;scale=1;resize()});
+ // Keep the visible middle of the tree in place instead of jumping to the canvas origin.
+ const resetZoom=control('Масштаб 100 процентов','',()=>zoom(1/scale));
  const resetPercent=document.createElement('span'),resetRatio=document.createElement('span');
  resetPercent.className='zoom-reset-percent';resetPercent.textContent='100%';
  resetRatio.className='zoom-reset-ratio';resetRatio.textContent='1:1';
@@ -775,7 +782,12 @@ function render(c){
  }
  const contrastHost=document.createElement('div');contrastHost.className='contrast-control';
  contrastHost.append(contrastButton);
- workspace.append(timeline,contrastHost,view,toolbar);
+ // The line legend used to live only on the sources page.
+ const legend=document.createElement('details');legend.className='legend-control';
+ const legendSummary=document.createElement('summary');legendSummary.textContent='Обозначения';legend.append(legendSummary);
+ const legendSource=document.querySelector('#sources .legend');
+ if(legendSource?.cloneNode){const legendBody=legendSource.cloneNode(true);legendBody.removeAttribute?.('aria-label');legend.append(legendBody)}
+ workspace.append(timeline,contrastHost,legend,view,toolbar);
  const drawerSlot=document.createElement('div');drawerSlot.className='person-drawer-slot';
  shell.append(workspace,drawerSlot);host.append(shell);
  const hint=document.createElement('p');hint.className='canvas-hint';const desktopHint=document.createElement('span');desktopHint.className='desktop-gesture-hint';desktopHint.textContent='Перетаскивайте фон · Ctrl/⌘ + колёсико или щипок — масштаб · нажмите на человека или на линию · Esc или нажатие на фон — снять выделение · разрыв линии означает, что связи не соединены';const mobileHint=document.createElement('span');mobileHint.className='mobile-gesture-hint';mobileHint.textContent='Коснитесь карточки, чтобы открыть подробности · перетаскивайте фон для перемещения';hint.append(desktopHint,mobileHint);host.append(hint);
@@ -977,7 +989,7 @@ function render(c){
  });timelineList.append(item)}
  view.addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();const rect=view.getBoundingClientRect();zoom(Math.exp(-e.deltaY*.003),e.clientX-rect.left,e.clientY-rect.top)},{passive:false});
  const pointers=new Map();let drag=null,pinch=null,suppressClick=false;const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
- view.addEventListener('pointerdown',e=>{setTimelineOpen(false);if(e.button!==0||e.target.closest('.node,.link-hit,.floating-controls,.editing-point,.editing-segment'))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1)suppressClick=false;view.setPointerCapture(e.pointerId);if(pointers.size===1){drag={x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop};view.classList.add('dragging')}else if(pointers.size===2){suppressClick=true;const [a,b]=[...pointers.values()];pinch={distance:distance(a,b),scale};drag=null}});
+ view.addEventListener('pointerdown',e=>{setTimelineOpen(false);legend.open=false;if(e.button!==0||e.target.closest('.node,.link-hit,.floating-controls,.editing-point,.editing-segment'))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1)suppressClick=false;view.setPointerCapture(e.pointerId);if(pointers.size===1){drag={x:e.clientX,y:e.clientY,left:view.scrollLeft,top:view.scrollTop};view.classList.add('dragging')}else if(pointers.size===2){suppressClick=true;const [a,b]=[...pointers.values()];pinch={distance:distance(a,b),scale};drag=null}});
  view.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pinch&&pointers.size>=2){const [a,b]=[...pointers.values()],rect=view.getBoundingClientRect(),next=pinch.scale*distance(a,b)/Math.max(1,pinch.distance);zoom(next/scale,(a.x+b.x)/2-rect.left,(a.y+b.y)/2-rect.top)}else if(drag&&pointers.size===1){if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)>5)suppressClick=true;view.scrollLeft=drag.left-(e.clientX-drag.x);view.scrollTop=drag.top-(e.clientY-drag.y)}});
  const stopPointer=e=>{pointers.delete(e.pointerId);pinch=null;if(pointers.size===1){const [remaining]=pointers.values();drag={x:remaining.x,y:remaining.y,left:view.scrollLeft,top:view.scrollTop}}else{drag=null;view.classList.remove('dragging')}};for(const ev of ['pointerup','pointercancel','lostpointercapture'])view.addEventListener(ev,stopPointer);
  view.addEventListener('click',e=>{if(suppressClick){suppressClick=false;return}if(!e.target.closest('.node,.link-hit')){closePerson();clear()}});
@@ -987,6 +999,16 @@ function render(c){
  let centered=false;
  function centerInitialView(){
   if(centered||!initial||!view.clientWidth||!view.clientHeight)return;
+  if(c.id!=='family'){
+   // Archive charts are wider than the screen: open slightly zoomed out and centred on
+   // the whole chart instead of pinning its first card to the left edge at 100%.
+   const xs=c.nodes.map(n=>n.x),ys=c.nodes.map(n=>n.y);
+   const left=Math.min(...xs),right=Math.max(...xs)+NODE_W,top=Math.min(...ys);
+   fitMode=null;leftPadding=0;scale=Math.min(1,Math.max(.7,view.clientWidth/(right-left+80)));resize();
+   view.scrollLeft=Math.max(0,((left+right)/2)*scale-view.clientWidth/2);
+   view.scrollTop=Math.max(0,top*scale-60);
+   centered=true;return;
+  }
   view.scrollLeft=Math.max(0,(initial.x+NODE_W/2)*scale-view.clientWidth/2);
   view.scrollTop=Math.max(0,initial.y*scale-76);
   centered=true;

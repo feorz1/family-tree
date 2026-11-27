@@ -1,5 +1,6 @@
 "use strict";
 const accessDialog = editorOverlays.get("access-dialog");
+const accessNote = $("#access-note");
 const accessError = $("#access-error");
 const inviteForm = $("#invite-form");
 const accountStates = {pending:"Ждёт активации",active:"Есть доступ",revoked:"Доступ отозван",expired:"Приглашение истекло"};
@@ -33,10 +34,15 @@ async function showAccounts() {
   }));
   $("#account-items").hidden = result.accounts.length === 0;
   inviteForm.hidden = !result.canInvite;
-  if (!result.canInvite) accessError.textContent = "Внешний адрес редактора ещё не подключён.";
+  accessNote.hidden = result.canInvite;
+  accessNote.textContent = result.canInvite
+    ? ""
+    : "Локальный режим: приглашения редакторов доступны на сервере с внешним HTTPS-адресом.";
 }
 
 $("#access").addEventListener("click", async event => {
+  accessNote.hidden = true;
+  accessNote.textContent = "";
   accessError.textContent = "";
   $("#invite-result").hidden = true;
   $("#invite-link").value = "";

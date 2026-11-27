@@ -63,6 +63,27 @@ function displayName(node) {
   return data.cardLabels[chart().id]?.[node.id]?.[0] || node.name;
 }
 
+function personOptionLabel(node, duplicateNames = null) {
+  const name = displayName(node);
+  const birth = data.births[chart().id]?.[node.id];
+  const year = birth?.[2] || birth?.[1] || birth?.[0] || "";
+  if (year) return `${name} (${year})`;
+  if (duplicateNames?.has(name)) {
+    const role = data.cardLabels[chart().id]?.[node.id]?.[1] || node.sub || "";
+    if (role) return `${name} · ${role}`;
+  }
+  return name;
+}
+
+function duplicateDisplayNames(nodes) {
+  const counts = new Map();
+  for (const node of nodes) {
+    const name = displayName(node);
+    counts.set(name, (counts.get(name) || 0) + 1);
+  }
+  return new Set([...counts.entries()].filter(([,count]) => count > 1).map(([name]) => name));
+}
+
 function createLabel(title, input) {
   const label = element("label", title);
   label.append(controlHost(input));
@@ -71,10 +92,12 @@ function createLabel(title, input) {
 
 function redrawPeople() {
   const search = $("#search").value.trim().toLocaleLowerCase("ru");
-  const options = chart().nodes.filter(n => (displayName(n) + " " + n.name).toLocaleLowerCase("ru").includes(search));
+  const all = chart().nodes;
+  const duplicates = duplicateDisplayNames(all);
+  const options = all.filter(n => (displayName(n) + " " + n.name).toLocaleLowerCase("ru").includes(search));
   options.sort((a,b) => displayName(a).localeCompare(displayName(b), "ru"));
   if (!options.some(n => n.id === selectedPerson)) selectedPerson = options[0]?.id || "";
-  $("#person").replaceChildren(...options.map(n => element("option", displayName(n), {value:n.id})));
+  $("#person").replaceChildren(...options.map(n => element("option", personOptionLabel(n, duplicates), {value:n.id})));
   $("#person").value = selectedPerson;
   showPerson();
 }
@@ -151,10 +174,11 @@ $("#person").addEventListener("change", event => {
 $("#new-person").addEventListener("click", () => {
   const current = chart();
   const reference = person() || current.nodes.at(-1);
+  const initialName = $("#search").value.trim() || "Новый человек";
   selectedPerson = newId("p");
   let x = reference.x + 120, y = reference.y;
   while (current.nodes.some(n => Math.abs(n.x - x) < 115 && Math.abs(n.y - y) < 90)) y += 100;
-  current.nodes.push({id:selectedPerson,x,y,name:"Новый человек",sub:"",info:"",kind:"",source:"",sourceLabel:""});
+  current.nodes.push({id:selectedPerson,x,y,name:initialName,sub:"",info:"",kind:"",source:"",sourceLabel:""});
   $("#search").value = "";
   redrawPeople();
   personForm.elements.name.select();
@@ -209,7 +233,10 @@ function showPhotos() {
       changed();
     });
     const remove = element("button", "Убрать фото", {type:"button","data-variant":"destructive"});
-    remove.addEventListener("click", () => {photos.splice(index,1);showPhotos();changed();});
+    remove.addEventListener("click", async () => {
+      if (!await confirmEditorAction({title:"Убрать фотографию у этой карточки?",action:"Убрать фото",trigger:remove})) return;
+      photos.splice(index,1);showPhotos();changed();
+    });
     const portraitLabel = createLabel(portraitLabelText, portrait);
     portraitLabel.className = "check";
     item.append(image,createLabel("Подпись",caption),createLabel("Описание фотографии",alt),portraitLabel);
@@ -223,18 +250,46 @@ function showPhotos() {
   }));
 }
 
+// Published photos are shown at card and panel size, so phone shots and PNG scans
+// are downscaled and re-encoded before upload. The original stays on the device.
+const PHOTO_MAX_SIDE = 1600, PHOTO_KEEP_BYTES = 600*1024;
+function readBase64(blob) {
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(",")[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
+async function preparePhoto(file) {
+  if (typeof createImageBitmap !== "function") return file;
+  let bitmap;
+  try { bitmap = await createImageBitmap(file, {imageOrientation:"from-image"}); }
+  catch { return file; }
+  const ratio = Math.min(1, PHOTO_MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  if (ratio === 1 && file.size <= PHOTO_KEEP_BYTES && file.type !== "image/png") { bitmap.close?.(); return file; }
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * ratio);
+  canvas.height = Math.round(bitmap.height * ratio);
+  const context = canvas.getContext("2d");
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close?.();
+  const encode = type => new Promise(resolve => canvas.toBlob(resolve, type, .86));
+  let blob = await encode("image/webp");
+  if (!blob || blob.type !== "image/webp") blob = await encode("image/jpeg");
+  return blob && blob.size < file.size ? blob : file;
+}
+
 $("#photo-file").addEventListener("change", async event => {
   const file = event.target.files[0];
   const target = person(), chartId = chart().id;
   if (!file || !target) return;
-  if (file.size > 8*1024*1024) return status("Выбери фотографию до 8 МБ", true);
   try {
-    const base64 = await new Promise((resolve,reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result.split(",")[1]);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
+    const prepared = await preparePhoto(file);
+    if (prepared.size > 8*1024*1024) return status("Выбери фотографию до 8 МБ", true);
+    const base64 = await readBase64(prepared);
     const result = await api("photo", {base64});
     const photos = inChart("photoCatalog",chartId)[target.id] ??= [];
     if (!photos.some(photo => photo.src === result.path)) {
@@ -259,7 +314,8 @@ function showFacts() {
     const link = element("input", "", {type:"url",value:fact.url || ""});
     link.addEventListener("input", () => {fact.url = link.value; changed();});
     const remove = element("button", "Убрать событие у этой карточки", {type:"button","data-variant":"destructive"});
-    remove.addEventListener("click", () => {
+    remove.addEventListener("click", async () => {
+      if (!await confirmEditorAction({title:"Убрать событие у этой карточки?",action:"Убрать событие",trigger:remove})) return;
       fact.people = fact.people.filter(item => item !== ref);
       if (fact.birthChild) fact.birthChild = fact.birthChild.filter(item => item !== ref);
       if (!fact.people.length) data.documentaryFacts.splice(data.documentaryFacts.indexOf(fact),1);
@@ -299,8 +355,9 @@ let relationEdit = null;
 function memberSelect(id, selected, blank = "Не выбран") {
   const select = element("select", "", {id});
   select.append(element("option", blank, {value:""}));
+  const duplicates = duplicateDisplayNames(chart().nodes);
   for (const node of [...chart().nodes].sort((a,b) => displayName(a).localeCompare(displayName(b),"ru"))) {
-    const option = element("option", displayName(node), {value:node.id});
+    const option = element("option", personOptionLabel(node, duplicates), {value:node.id});
     option.selected = selected.includes(node.id);
     select.append(option);
   }
@@ -337,17 +394,32 @@ function drawRelation(value) {
     );
     if (kind.value === "group") {
       const group = element("fieldset");
+      const legend = element("legend","Дети");
+      const filter = element("input","",{id:"children-filter",type:"search",placeholder:"Найти ребёнка…","aria-label":"Фильтр списка детей"});
       const choices = element("div", "", {class:"children-options",id:"children"});
+      const duplicates = duplicateDisplayNames(current.nodes);
+      const rows = [];
+      const updateLegend = () => {
+        const count = choices.querySelectorAll("input:checked").length;
+        legend.textContent = count ? `Дети (${count})` : "Дети";
+      };
       for (const node of [...current.nodes].sort((a,b) => displayName(a).localeCompare(displayName(b),"ru"))) {
-        const labelText = displayName(node);
+        const labelText = personOptionLabel(node, duplicates);
         const check = element("input","",{
           type:"checkbox", value:node.id, "aria-label":labelText, ...(original?.children.includes(node.id) ? {checked:""} : {})
         });
+        check.addEventListener("change", updateLegend);
         const label = element("label","",{class:"check"});
         label.append(controlHost(check),document.createTextNode(labelText));
         choices.append(label);
+        rows.push({label, search:(labelText + " " + node.name).toLocaleLowerCase("ru")});
       }
-      group.append(element("legend","Дети"),choices);
+      filter.addEventListener("input", () => {
+        const query = filter.value.trim().toLocaleLowerCase("ru");
+        for (const row of rows) row.label.hidden = Boolean(query) && !row.search.includes(query);
+      });
+      updateLegend();
+      group.append(legend,controlHost(filter),choices);
       fields.append(group);
       $("#married-label").hidden = false;
       updateEditorControl(relationForm.elements.married,{checked:(data.marriedPairs[current.id] || []).some(ids => pair.length === 2 && ids.every(member => pair.includes(member)))});
@@ -458,7 +530,7 @@ frame.addEventListener("load", () => {
   const doc = frame.contentDocument;
   if (!doc.querySelector(".chart-shell")) return;
   const style = doc.createElement("style");
-  style.textContent = "header, #section-tabs, .archive-tabs, .contrast-control{display:none!important}main{padding:0}.chart-shell{border:0;border-radius:0}";
+  style.textContent = "header, #section-tabs, .archive-tabs, .contrast-control, .legend-control{display:none!important}main{padding:0}.chart-shell{border:0;border-radius:0}";
   doc.head.append(style);
   const contrast=frame.contentWindow.familyContrastUI;
   if(contrast){
@@ -468,7 +540,7 @@ frame.addEventListener("load", () => {
   canvasEditor = mountCanvasEditor({
     doc,chart,data:()=>data,changed,route:()=>route,clearRoute,selectRoute,setMode,
     selectedPoint:()=>selectedPoint,setSelectedPoint:index=>{selectedPoint=index;},
-    syncRouteControls,applyRoute,isAddingPoint:()=>addingPoint,insertPoint,notify:message=>status(message,true),
+    syncRouteControls,applyRoute,isAddingPoint:()=>addingPoint,insertPoint,notify:message=>status(message,true),status,
     selectPerson(id){selectedPerson=id;$("#search").value="";redrawPeople();}
   });
 });
